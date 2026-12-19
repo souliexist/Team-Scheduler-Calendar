@@ -1,0 +1,606 @@
+
+/* =====================================
+   Aesthetic Customization
+===================================== */
+
+/* basic settings */
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    --sidebar: 230px;
+    --border: #d5d5d5;
+    --accent: #2868c7;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    background: #f2f3f5;
+    color: #111;
+}
+
+button, input, textarea, select {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+/* main page */
+.app {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* sidebar */
+.sidebar {
+    width: var(--sidebar);
+    flex-shrink: 0;
+    background: white;
+    border-right: 1px solid #ccc;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+}
+
+.category-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.sidebar-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.sidebar-buttons button {
+    width: 100%;
+    padding: 10px;
+    background: white;
+    border: 2px solid #222;
+    border-radius: 8px;
+    font-weight: bold;
+}
+
+.sidebar-buttons button:hover {
+    background: #eee;
+}
+
+.sidebar-buttons button:first-child {
+    color: #b00020;
+}
+
+/* categories and subjects */
+
+.category {
+    border: 3px solid #111;
+    border-radius: 14px;
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+
+.category-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    font-size: 21px;
+    font-weight: bold;
+    cursor: pointer;
+    user-select: none;
+}
+
+.subject-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 5px 9px 10px;
+}
+
+.subject {
+    border: 2px solid black;
+    border-radius: 7px;
+    padding: 6px;
+    font-size: 14px;
+    cursor: grab;
+    overflow-wrap: anywhere;
+}
+
+.subject:active {
+    cursor: grabbing;
+}
+
+.no-color {
+    background: repeating-linear-gradient(
+        135deg,
+        white 0px,
+        white 7px,
+        #e53935 7px,
+        #e53935 10px,
+        white 10px,
+        white 16px
+    ) !important;
+}
+
+/* calendar header and month selector set up */ 
+
+.calendar-container {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    padding: 15px;
+}
+
+.calendar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 55px;
+    margin-bottom: 12px;
+}
+
+.calendar-header h2 {
+    margin: 0;
+}
+
+.navigation {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.navigation button,
+.navigation select {
+    height: 36px;
+    border: 1px solid #aaa;
+    background: white;
+    border-radius: 5px;
+    padding: 0 8px;
+}
+
+/* calendar days */
+
+.weekday-header,
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 650px;
+}
+
+.weekday-header {
+    text-align: center;
+    font-weight: bold;
+    margin-bottom: 6px;
+}
+
+.calendar-grid {
+    grid-template-rows: repeat(6, 145px);
+}
+
+.calendar-day {
+    height: 145px;
+    min-height: 145px;
+    max-height: 145px;
+    min-width: 0;
+    background: white;
+    border: 1px solid var(--border);
+    padding: 5px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: context-menu;
+}
+
+.calendar-day:hover {
+    border-color: #888;
+}
+
+.calendar-day.empty {
+    background: transparent;
+    border-color: transparent;
+    cursor: default;
+}
+
+.day-number {
+    height: 20px;
+    flex-shrink: 0;
+    font-weight: bold;
+    font-size: 13px;
+}
+
+/* splitter - splits each day's box space so left is note text and right is subjects */
+
+.day-split {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+/* left side is note text */
+
+.day-left {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 4px;
+    border-right: 2px solid #555;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: pre-wrap;
+    font-size: 10px;
+    line-height: 1.3;
+}
+
+/* right side is the subjects */
+
+.day-right {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* subject box areas for day box space */
+
+.day-box {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    padding: 3px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.day-box.half-box + .day-box {
+    border-top: 2px solid #555;
+}
+
+.day-box .day-subject {
+    flex-shrink: 0;
+    width: 100%;
+    max-width: 100%;
+    border: 1px solid black;
+    border-radius: 4px;
+    padding: 3px;
+    font-size: 9px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.calendar-day.drag-over {
+    outline: 3px dashed var(--accent);
+    outline-offset: -3px;
+}
+
+/* popup windows and buttons */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: #0006;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 15px;
+}
+
+.hidden {
+    display: none !important;
+}
+
+.modal-box {
+    width: min(850px, 95vw);
+    max-height: 90vh;
+    overflow-y: auto;
+    background: white;
+    padding: 22px;
+    border-radius: 10px;
+    box-shadow: 0 5px 25px #0004;
+}
+
+.modal-box h2 {
+    margin-top: 0;
+}
+
+.modal-box input,
+.modal-box textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #aaa;
+    border-radius: 5px;
+    margin-bottom: 10px;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.actions button {
+    padding: 9px 14px;
+    border: 1px solid #aaa;
+    border-radius: 5px;
+    background: #f5f5f5;
+}
+
+.actions button:hover {
+    background: #e5e5e5;
+}
+
+.danger {
+    color: #b00020;
+}
+
+/* color picker */
+
+.colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.color {
+    width: 36px;
+    height: 36px;
+    border: 2px solid #333;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+/* day editor popup */
+
+.day-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.notes-panel,
+.subjects-panel {
+    min-width: 0;
+}
+
+.day-editor h3 {
+    font-size: 15px;
+    margin: 8px 0;
+}
+
+#notes {
+    width: 100%;
+    height: 200px;
+    min-height: 200px;
+    max-height: 200px;
+    resize: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+}
+
+#counter {
+    display: block;
+    text-align: right;
+    color: #777;
+    font-size: 12px;
+}
+
+/* subject boxs in day editor popup */
+
+.day-slot {
+    height: 130px;
+    min-height: 130px;
+    max-height: 130px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border: 2px dashed #aaa;
+    border-radius: 7px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    background: #fafafa;
+    margin-bottom: 12px;
+}
+
+.slot-subject {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 7px;
+    border: 2px solid black;
+    border-radius: 5px;
+    cursor: grab;
+    overflow-wrap: anywhere;
+}
+
+.slot-subject button {
+    border: none;
+    background: transparent;
+    font-size: 20px;
+    color: #b00020;
+}
+
+/* context menu */
+
+.context-menu {
+    position: fixed;
+    z-index: 2000;
+    min-width: 180px;
+    background: white;
+    border: 1px solid #aaa;
+    box-shadow: 0 3px 12px #0003;
+    border-radius: 5px;
+    padding: 5px;
+}
+
+.context-menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: white;
+    border: none;
+    padding: 10px;
+}
+
+.context-menu button:hover {
+    background: #eee;
+}
+
+/* small screen layout */
+
+@media(max-width: 650px) {
+    :root {
+        --sidebar: 165px;
+    }
+
+    .sidebar {
+        padding: 7px;
+    }
+
+    .category-header {
+        font-size: 17px;
+    }
+
+    .calendar-container {
+        padding: 7px;
+    }
+
+    .calendar-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .day-editor {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* calendar fits to single page */
+
+@media print {
+
+    @page {
+        size: landscape;
+        margin: 5mm;
+    }
+
+    html, body {
+        width: 100%;
+        height: 100%;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    /* hides website controls when printing */
+    .sidebar,
+    .calendar-header,
+    .modal-overlay,
+    .context-menu {
+        display: none !important;
+    }
+
+    /* calendar uses whole page */
+    .app {
+        display: block !important;
+        width: 100% !important;
+        height: 100% !important;
+        overflow: hidden !important;
+    }
+
+    .calendar-container {
+        width: 100% !important;
+        height: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+    }
+
+    /* fits all weeks and days */
+    .weekday-header {
+        height: 25px !important;
+        margin: 0 0 3px !important;
+    }
+
+    .calendar-grid {
+        width: 100% !important;
+        height: calc(100% - 28px) !important;
+        min-width: 0 !important;
+        grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+        grid-template-rows: repeat(6, minmax(0, 1fr)) !important;
+        gap: 3px !important;
+    }
+
+    /* keeps every day inside the square space */
+    .calendar-day {
+        min-height: 0 !important;
+        height: 100% !important;
+        overflow: hidden !important;
+        break-inside: avoid !important;
+        padding: 4px !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    /* preserve the left and right split */
+    .day-split {
+        height: calc(100% - 20px) !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .day-left,
+    .day-right {
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+
+    /* prevent notes and subjects from overflowing */
+    .day-left {
+        overflow-wrap: anywhere !important;
+        word-break: break-word !important;
+    }
+
+    .day-note-preview {
+        overflow: hidden !important;
+        line-clamp: 3 !important;
+        -webkit-line-clamp: 3 !important;
+    }
+
+    .day-subject {
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+}

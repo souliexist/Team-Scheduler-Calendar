@@ -1,475 +1,571 @@
-"use strict";
 
-const STORAGE_KEY = "staff-calendar-v1";
+/* TEAM CALENDAR MAIN FUNCTIONS */
 
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December"
-];
+// shortcuts for finding elements and creating unique IDs
+const $ = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+// lists of months and available color
+const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const colors = ["#ffffff","#ffcccc","#ffd9b3","#fff0b3","#ffffcc","#d9f2d9","#b3e6e6","#cce5ff","#ccccff","#e6ccff","#ffccff","#eeeeee"];
+const NO_COLOR = "none";
+const NOTE_LIMIT = 500;
 
-// left side bar preset sorter
-const ROLE_ORDER = {
-  doctor: 1,
-  "front-desk": 2,
-  assistant: 3
-};
+let data = JSON.parse(localStorage.getItem("teamCalendar") || '{"categories":[],"days":{}}');
+let date = new Date();
+let dragged = null;
 
-// preset staff members
-const defaultStaff = [
-  { id: crypto.randomUUID(), name: "Dr.Tin", role: "doctor" },
-  { id: crypto.randomUUID(), name: "Dr.Kuan", role: "doctor" },
-  { id: crypto.randomUUID(), name: "Dr.Ma", role: "doctor" },
-  { id: crypto.randomUUID(), name: "Dr.Meekay", role: "doctor" },
-
-  { id: crypto.randomUUID(), name: "Wendy", role: "front-desk" },
-  { id: crypto.randomUUID(), name: "Joanne", role: "front-desk" },
-  { id: crypto.randomUUID(), name: "Tony", role: "front-desk" },
-  { id: crypto.randomUUID(), name: "Dina", role: "front-desk" },
-
-  { id: crypto.randomUUID(), name: "Xiu", role: "assistant" },
-  { id: crypto.randomUUID(), name: "Vila", role: "assistant" },
-  { id: crypto.randomUUID(), name: "Wing", role: "assistant" },
-  { id: crypto.randomUUID(), name: "Amy", role: "assistant" },
-  { id: crypto.randomUUID(), name: "Michelle", role: "assistant" },
-  { id: crypto.randomUUID(), name: "Gabby", role: "assistant" }
-];
-
-// ----- current date, saved data, and selected month -----
-
-const now = new Date();
-let state = loadState();
-let selectedYear = now.getFullYear();
-let selectedMonth = now.getMonth();
-
-const elements = {
-  monthSelect: document.querySelector("#month-select"),
-  yearSelect: document.querySelector("#year-select"),
-  calendarGrid: document.querySelector("#calendar-grid"),
-  staffList: document.querySelector("#staff-list"),
-  staffSearch: document.querySelector("#staff-search"),
-  printMonthTitle: document.querySelector("#print-month-title"),
-  staffModal: document.querySelector("#staff-modal"),
-  staffModalTitle: document.querySelector("#staff-modal-title"),
-  staffForm: document.querySelector("#staff-form"),
-  staffId: document.querySelector("#staff-id"),
-  staffName: document.querySelector("#staff-name"),
-  deleteStaffButton: document.querySelector("#delete-staff-button"),
-  noteModal: document.querySelector("#note-modal"),
-  noteDateKey: document.querySelector("#note-date-key"),
-  noteDateLabel: document.querySelector("#note-date-label"),
-  noteText: document.querySelector("#note-text")
-};
-
-// ----- saving and loading data from browser -----
-
-function loadState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && Array.isArray(saved.staff) && saved.assignments && saved.notes) return saved;
-  } catch (error) {
-    console.warn("Could not read saved calendar data.", error);
-  }
-  return { staff: defaultStaff, assignments: {}, notes: {} };
+// save calendar data in browser
+function save() {
+    localStorage.setItem("teamCalendar", JSON.stringify(data));
 }
 
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+// find or create a day if it doesn't exist
+function day(key) {
+    if (!data.days[key]) data.days[key] = {notes:"",background:"#ffffff",slots:[[],[]]};
+    let d = data.days[key];
+    if (!Array.isArray(d.slots)) d.slots = [[],[]];
+    while (d.slots.length < 2) d.slots.push([]);
+    d.slots = d.slots.map(s => Array.isArray(s) ? s : s ? [s] : []);
+    return d;
 }
 
-// ----- helper functions (date and roles) -----
-function formatDateKey(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+// find a subject using unique ID
+function subject(id) {
+    for (const c of data.categories) {
+        const s = c.subjects.find(x => x.id === id);
+        if (s) return s;
+    }
+    return null;
 }
 
-function sameDate(a, b) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+// ensures entered text by user is safeto display
+function safe(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    })[c]);
 }
 
-function roleLabel(role) {
-  return role === "front-desk" ? "Front desk" : role.charAt(0).toUpperCase() + role.slice(1);
+// opens and closes popups
+
+function modal(html) {
+    $("modalContent").innerHTML = html;
+    $("modalOverlay").classList.remove("hidden");
 }
 
-// ----- month and year selectors -----
-
-function initializeSelectors() {
-  MONTHS.forEach((month, index) => {
-    const option = document.createElement("option");
-    option.value = String(index);
-    option.textContent = month;
-    elements.monthSelect.append(option);
-  });
-
-  const startYear = now.getFullYear() - 10;
-  const endYear = now.getFullYear() + 20;
-  for (let year = startYear; year <= endYear; year += 1) {
-    const option = document.createElement("option");
-    option.value = String(year);
-    option.textContent = String(year);
-    elements.yearSelect.append(option);
-  }
-  syncSelectors();
+function closeModal() {
+    $("modalOverlay").classList.add("hidden");
 }
 
-function syncSelectors() {
-  elements.monthSelect.value = String(selectedMonth);
-  elements.yearSelect.value = String(selectedYear);
-  elements.printMonthTitle.textContent = `${MONTHS[selectedMonth]} ${selectedYear}`;
+$("modalOverlay").addEventListener("click", e => {
+    if (e.target === $("modalOverlay")) closeModal();
+});
+
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeModal();
+});
+
+
+// add, rename, and delete categories
+
+function addCategory() {
+    modal(`<h2>New Category</h2>
+        <input id="categoryName" maxlength="35" placeholder="Category name">
+        <div class="actions"><button id="confirm">Create</button><button id="cancel">Cancel</button></div>`);
+    $("confirm").onclick = () => {
+        const name = $("categoryName").value.trim();
+        if (!name) return alert("Enter a name.");
+        data.categories.push({id:uid(),name,collapsed:false,subjects:[]});
+        save(); render(); closeModal();
+    };
+    $("cancel").onclick = closeModal;
+    $("categoryName").focus();
 }
 
-// ----- staff sidebar search tool, sorter, drag function, and display -----
+function categoryMenu(e, c) {
+    e.preventDefault();
+    modal(`<h2>${safe(c.name)}</h2>
+        <div class="actions vertical">
+        <button id="addSubject">Add Subject</button>
+        <button id="rename">Edit Name</button>
+        <button id="delete" class="danger">Delete Category</button>
+        <button id="cancel">Close</button></div>`);
+    $("addSubject").onclick = () => addSubject(c);
+    $("rename").onclick = () => renameCategory(c);
+    $("delete").onclick = () => {
+        if (!confirm("Delete this category and its subjects?")) return;
+        const ids = c.subjects.map(s => s.id);
+        data.categories = data.categories.filter(x => x.id !== c.id);
+        Object.values(data.days).forEach(d => d.slots.forEach(slot => {
+            d.slots[slot === d.slots[0] ? 0 : 1] = slot.filter(id => !ids.includes(id));
+        }));
+        save(); render(); closeModal();
+    };
+    $("cancel").onclick = closeModal;
+}
 
-function renderStaff() {
-  const query = elements.staffSearch.value.trim().toLowerCase();
+function renameCategory(c) {
+    modal(`<h2>Rename Category</h2>
+        <input id="newName" maxlength="35" value="${safe(c.name)}">
+        <div class="actions"><button id="confirm">Save</button><button id="cancel">Cancel</button></div>`);
+    $("confirm").onclick = () => {
+        const n = $("newName").value.trim();
+        if (!n) return;
+        c.name = n; save(); render(); closeModal();
+    };
+    $("cancel").onclick = closeModal;
+}
 
-  const filtered = state.staff
-    .filter((staff) => staff.name.toLowerCase().includes(query))
-    .sort((a, b) => {
-      const roleDifference = ROLE_ORDER[a.role] - ROLE_ORDER[b.role];
+// add, rename, and delete subjects
 
-      if (roleDifference !== 0) {
-        return roleDifference;
-      }
+function addSubject(c) {
+    modal(`<h2>Add Subject</h2>
+        <input id="subjectName" maxlength="50" placeholder="Doctor or subject name">
+        <div class="actions"><button id="confirm">Add</button><button id="cancel">Cancel</button></div>`);
+    $("confirm").onclick = () => {
+        const n = $("subjectName").value.trim();
+        if (!n) return;
+        c.subjects.push({id:uid(),name:n,color:NO_COLOR});
+        save(); render(); closeModal();
+    };
+    $("cancel").onclick = closeModal;
+}
 
-      return a.name.localeCompare(b.name);
+function subjectMenu(e, s) {
+    e.preventDefault();
+    e.stopPropagation();
+    modal(`<h2>${safe(s.name)}</h2>
+        <p>Choose a subject color:</p>
+        <div class="colors">
+        ${colors.map(c => `<button class="color" data-color="${c}" style="background:${c}"></button>`).join("")}
+        <button class="color no-color" data-color="none" title="Remove color">╱</button>
+        </div>
+        <div class="actions vertical">
+        <button id="rename">Edit Subject Name</button>
+        <button id="delete" class="danger">Delete Subject</button>
+        <button id="cancel">Close</button></div>`);
+    document.querySelectorAll("[data-color]").forEach(b => b.onclick = () => {
+        s.color = b.dataset.color; save(); render(); closeModal();
     });
-
-  elements.staffList.replaceChildren();
-
-  if (!filtered.length) {
-    const empty = document.createElement("div");
-    empty.className = "staff-empty";
-    empty.textContent = query
-      ? "No matching staff member."
-      : "No staff added yet.";
-
-    elements.staffList.append(empty);
-    return;
-  }
-
-  filtered.forEach((staff) => {
-    const card = document.createElement("div");
-    card.className = `staff-card ${staff.role}`;
-    card.draggable = true;
-    card.dataset.staffId = staff.id;
-    card.title = "Drag to a date or double-click to edit";
-
-    const name = document.createElement("div");
-    name.className = "staff-card-name";
-    name.textContent = staff.name;
-
-    const role = document.createElement("div");
-    role.className = "staff-card-role";
-    role.textContent = roleLabel(staff.role);
-
-    card.append(name, role);
-
-    card.addEventListener("dragstart", (event) => {
-      event.dataTransfer.setData("text/plain", staff.id);
-      event.dataTransfer.effectAllowed = "copy";
-      card.classList.add("dragging");
-    });
-
-    card.addEventListener("dragend", () => {
-      card.classList.remove("dragging");
-    });
-
-    card.addEventListener("dblclick", () => {
-      openStaffModal(staff);
-    });
-
-    elements.staffList.append(card);
-  });
+    $("rename").onclick = () => renameSubject(s);
+    $("delete").onclick = () => {
+        if (!confirm("Delete this subject everywhere?")) return;
+        data.categories.forEach(c => c.subjects = c.subjects.filter(x => x.id !== s.id));
+        Object.values(data.days).forEach(d => d.slots.forEach(slot => {
+            for (let i=slot.length-1;i>=0;i--) if(slot[i]===s.id) slot.splice(i,1);
+        }));
+        save(); render(); closeModal();
+    };
+    $("cancel").onclick = closeModal;
 }
 
-// ----- calendar dates and staff assignment elements -----
-
-function getCalendarDates(year, month) {
-  const firstOfMonth = new Date(year, month, 1);
-  const gridStart = new Date(year, month, 1 - firstOfMonth.getDay());
-  return Array.from({ length: 42 }, (_, index) => {
-    const date = new Date(gridStart);
-    date.setDate(gridStart.getDate() + index);
-    return date;
-  });
+// displays categories and subjects in sidebar (left side)
+function renameSubject(s) {
+    modal(`<h2>Rename Subject</h2>
+        <input id="newName" maxlength="50" value="${safe(s.name)}">
+        <div class="actions"><button id="confirm">Save</button><button id="cancel">Cancel</button></div>`);
+    $("confirm").onclick = () => {
+        const n = $("newName").value.trim();
+        if (!n) return;
+        s.name=n; save(); render(); closeModal();
+    };
+    $("cancel").onclick = closeModal;
 }
 
-function createAssignmentChip(staff, dateKey) {
-  const chip = document.createElement("div");
-  chip.className = `assignment-chip ${staff.role}`;
-  chip.title = staff.name;
-  chip.textContent = staff.name;
+// show sidebar
+function renderSidebar() {
+    const list = $("categoryList");
+    list.innerHTML = "";
+    data.categories.forEach(c => {
+        const box = document.createElement("section");
+        box.className = "category";
+        const head = document.createElement("div");
+        head.className = "category-header";
+        head.innerHTML = `<span>${safe(c.name)}</span><b>${c.collapsed ? "▶" : "▼"}</b>`;
+        head.onclick = () => {c.collapsed=!c.collapsed;save();renderSidebar();};
+        head.oncontextmenu = e => categoryMenu(e,c);
+        box.append(head);
+        if (!c.collapsed) {
+            const list = document.createElement("div");
+            list.className = "subject-list";
+            c.subjects.forEach(s => {
+                const item = document.createElement("div");
+                item.className = "subject" + (s.color===NO_COLOR ? " no-color" : "");
+                item.textContent=s.name;
+                if(s.color!==NO_COLOR) item.style.background=s.color;
+                item.draggable=true;
+                item.oncontextmenu=e=>subjectMenu(e,s);
+                item.ondragstart=e=>{
+                    dragged={id:s.id,source:null};
+                    e.dataTransfer.setData("text/plain",s.id);
+                    e.dataTransfer.effectAllowed="copy";
+                };
+                list.append(item);
+            });
+            box.append(list);
+        }
+        box.oncontextmenu = e => {
+            if(e.target===box) categoryMenu(e,c);
+        };
+        $("categoryList").append(box);
+    });
+}
 
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "remove-assignment";
-  remove.textContent = "×";
-  remove.title = `Remove ${staff.name}`;
-  remove.addEventListener("click", (event) => {
-    event.stopPropagation();
-    state.assignments[dateKey] = (state.assignments[dateKey] || []).filter((id) => id !== staff.id);
-    if (!state.assignments[dateKey].length) delete state.assignments[dateKey];
-    saveState();
+$("sidebar").addEventListener("contextmenu", e => {
+    if (!e.target.closest(".category")) {
+        e.preventDefault();
+        addCategory();
+    }
+});
+
+// refresh and update calendar and sidebar
+function render() {
+    renderSidebar();
     renderCalendar();
-  });
-
-  chip.append(remove);
-  return chip;
 }
 
-function createScheduleArea(label, role, assignedStaff, dateKey, className = "schedule-section") {
-  const section = document.createElement("div");
-  section.className = className;
-
-  const heading = document.createElement("div");
-  heading.className = "schedule-label";
-  heading.textContent = label;
-
-  const list = document.createElement("div");
-  list.className = "assignment-list";
-  assignedStaff.filter((staff) => staff.role === role).forEach((staff) => list.append(createAssignmentChip(staff, dateKey)));
-
-  section.append(heading, list);
-  return section;
-}
-
-// ----- calendar display, notes, and dragNdrop scheduling function -----
-
+// draws calendar and information in calendar
 function renderCalendar() {
-  syncSelectors();
-  elements.calendarGrid.replaceChildren();
+    $("monthSelect").value = date.getMonth();
+    $("yearSelect").value = date.getFullYear();
 
-  getCalendarDates(selectedYear, selectedMonth).forEach((date) => {
-    const dateKey = formatDateKey(date);
-    const cell = document.createElement("div");
-    cell.className = "day-cell";
-    cell.dataset.dateKey = dateKey;
-    if (date.getMonth() !== selectedMonth) cell.classList.add("outside-month");
-    if (sameDate(date, now)) cell.classList.add("today");
+    const grid = $("calendarGrid");
+    grid.innerHTML = "";
 
-    const number = document.createElement("div");
-    number.className = "day-number";
-    number.textContent = String(date.getDate());
-    cell.append(number);
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const offset = new Date(year, month, 1).getDay();
+    const count = new Date(year, month + 1, 0).getDate();
 
-    const note = state.notes[dateKey];
-    if (note) {
-      const indicator = document.createElement("span");
-      indicator.className = "note-indicator";
-      indicator.title = note;
-      const notePreview = document.createElement("div");
-      notePreview.className = "day-note";
-      notePreview.textContent = note;
-      notePreview.title = note;
-      cell.append(indicator, notePreview);
+    for (let i = 0; i < 42; i++) {
+        const n = i - offset + 1;
+        const cell = document.createElement("div");
+        cell.className = "calendar-day";
+
+        if (n < 1 || n > count) {
+            cell.classList.add("empty");
+            grid.append(cell);
+            continue;
+        }
+
+        const key = `${year}-${String(month+1).padStart(2,"0")}-${String(n).padStart(2,"0")}`;
+        const d = day(key);
+
+        cell.style.background = d.background;
+
+        const number = document.createElement("div");
+        number.className = "day-number";
+        number.textContent = n;
+
+        const layout = document.createElement("div");
+        layout.className = "day-layout";
+
+        // left side: notes
+        const notes = document.createElement("div");
+        notes.className = "day-notes";
+        notes.textContent = d.notes;
+
+        // right side: subject boxes (subject box 1, subject box 2)
+        const subjects = document.createElement("div");
+        subjects.className = "day-subjects";
+
+        const used = d.slots.map((slot, index) => ({
+            slot,
+            index
+        })).filter(x => x.slot.length > 0);
+
+        used.forEach((box, i) => {
+            const section = document.createElement("div");
+            section.className = "day-subject-box";
+
+            if (used.length === 2 && i === 1) {
+                section.classList.add("second-box");
+            }
+
+            box.slot.forEach(id => {
+                const s = subject(id);
+                if (!s) return;
+
+                const item = document.createElement("div");
+                item.className = "day-subject";
+                item.textContent = s.name;
+
+                if (s.color === NO_COLOR) {
+                    item.classList.add("no-color");
+                } else {
+                    item.style.background = s.color;
+                }
+
+                section.append(item);
+            });
+
+            subjects.append(section);
+        });
+
+        cell.innerHTML = "";
+
+        cell.appendChild(number);
+
+        const split = document.createElement("div");
+        split.className = "day-split";
+
+        const left = document.createElement("div");
+        left.className = "day-left";
+        left.textContent = d.notes;
+
+        const right = document.createElement("div");
+        right.className = "day-right";
+
+        used.forEach((box, i) => {
+            const section = document.createElement("div");
+            section.className = "day-box";
+
+            if (used.length === 2) {
+                section.classList.add("half-box");
+            }
+
+            box.slot.forEach(id => {
+                const s = subject(id);
+                if (!s) return;
+
+                const item = document.createElement("div");
+                item.className = "day-subject";
+                item.textContent = s.name;
+
+                if (s.color === NO_COLOR) {
+                    item.classList.add("no-color");
+                } else {
+                    item.style.background = s.color;
+                }
+
+                section.appendChild(item);
+            });
+
+            right.appendChild(section);
+        });
+
+        split.append(left, right);
+        cell.appendChild(split);
+
+        cell.oncontextmenu = e => {
+            e.preventDefault();
+            openDay(key);
+        };
+
+        cell.ondragover = e => {
+            e.preventDefault();
+            cell.classList.add("drag-over");
+        };
+
+        cell.ondragleave = () => cell.classList.remove("drag-over");
+
+        cell.ondrop = e => {
+            e.preventDefault();
+            cell.classList.remove("drag-over");
+
+            const id = e.dataTransfer.getData("text/plain");
+            if (!subject(id)) return;
+
+            d.slots[0].push(id);
+            save();
+            renderCalendar();
+        };
+
+        grid.append(cell);
+    }
+}
+
+// adds all months to month selection menu
+months.forEach((m,i)=>{
+    const o=document.createElement("option");
+    o.value=i;o.textContent=m;$("monthSelect").append(o);
+});
+
+// adds available years to year selection menu
+function years() {
+    $("yearSelect").innerHTML="";
+    for(let y=date.getFullYear()-10;y<=date.getFullYear()+20;y++){
+        const o=document.createElement("option");
+        o.value=y;o.textContent=y;$("yearSelect").append(o);
+    }
+}
+years();
+
+// changes displayed month or year
+$("monthSelect").onchange=()=>{date.setMonth(+$("monthSelect").value);renderCalendar();};
+$("yearSelect").onchange=()=>{date.setFullYear(+$("yearSelect").value);renderCalendar();};
+$("previousMonth").onclick=()=>{date.setMonth(date.getMonth()-1);years();renderCalendar();};
+$("nextMonth").onclick=()=>{date.setMonth(date.getMonth()+1);years();renderCalendar();};
+
+// day editor
+
+// opens a day to edit notes, background color, and subjects
+function openDay(key) {
+    const d=day(key);
+    const [y,m,n]=key.split("-");
+    modal(`<h2>${months[+m-1]} ${+n}, ${y}</h2>
+        <div class="day-editor">
+        <section class="notes-panel">
+        <h3>Daily Notes</h3>
+        <textarea id="notes" maxlength="${NOTE_LIMIT}">${safe(d.notes)}</textarea>
+        <small id="counter"></small>
+        <h3>Day Background</h3>
+        <div class="colors">${colors.map(c=>`<button class="color" data-bg="${c}" style="background:${c}"></button>`).join("")}</div>
+        </section>
+        <section class="subjects-panel">
+        <h3>Subject Box 1</h3><div class="day-slot" id="slot0"></div>
+        <h3>Subject Box 2</h3><div class="day-slot" id="slot1"></div>
+        </section></div>
+        <div class="actions"><button id="saveDay">Save</button><button id="closeDay">Close</button></div>`);
+    const notes=$("notes"), counter=$("counter");
+    counter.textContent=`${d.notes.length}/${NOTE_LIMIT}`;
+    notes.oninput = () => {
+        if (notes.value.length > NOTE_LIMIT) {
+            notes.value = notes.value.slice(0, NOTE_LIMIT);
+        }
+
+        counter.textContent =
+            `${notes.value.length}/${NOTE_LIMIT}`;
+    };
+
+    // changes background color of selected day
+    document.querySelectorAll("[data-bg]").forEach(b=>b.onclick=()=>{
+        d.background=b.dataset.bg;save();renderCalendar();
+    });
+
+    // displays and manages subjects in both boxes
+    function renderSlots() {
+        [0,1].forEach(i=>{
+            const el=$("slot"+i);
+            el.innerHTML="";
+            d.slots[i].forEach((id,index)=>{
+                const s=subject(id);if(!s)return;
+                const item=document.createElement("div");
+                item.className="slot-subject"+(s.color===NO_COLOR?" no-color":"");
+                if(s.color!==NO_COLOR)item.style.background=s.color;
+                const name=document.createElement("span");
+                name.textContent=s.name;
+                const remove=document.createElement("button");
+                remove.textContent="×";
+                remove.onclick=()=>{d.slots[i].splice(index,1);save();renderSlots();renderCalendar();};
+                item.append(name,remove);
+                item.draggable=true;
+                item.ondragstart=e=>{
+                    dragged={id,source:{key,slot:i,index}};
+                    e.dataTransfer.setData("text/plain",JSON.stringify(dragged));
+                };
+                el.append(item);
+            });
+
+            // allows subjects to be moved between boxes
+            el.ondragover=e=>e.preventDefault();
+            el.ondrop=e=>{
+                e.preventDefault();
+                let transfer;
+
+                try{transfer=JSON.parse(e.dataTransfer.getData("text/plain"));}catch{}
+                if(transfer?.source) {
+                    const src=day(transfer.source.key);
+                    src.slots[transfer.source.slot].splice(transfer.source.index,1);
+                }
+                const id=transfer?.id || e.dataTransfer.getData("text/plain");
+                if(subject(id))d.slots[i].push(id);
+                save();renderSlots();renderCalendar();
+            };
+        });
+    }
+    renderSlots();
+
+    // saves notes and close day editor
+    $("saveDay").onclick=()=>{d.notes=notes.value.slice(0,NOTE_LIMIT);save();renderCalendar();closeModal();};
+    $("closeDay").onclick=closeModal;
+}
+
+// major functions
+
+// clears all calendar entries and notes
+$("clearBtn").onclick=()=>{
+    if(!confirm("Clear all calendar entries and notes? Categories and subjects will remain."))return;
+    data.days={};save();render();
+};
+
+// saves a backup file of calendar as JSON file onto pc
+$("saveBtn").onclick=()=>{
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    download(blob,"team-calendar-backup.json");
+};
+
+// allows upload of backup save file to load and continue working
+$("loadBtn").onclick=()=>$("loadFile").click();
+$("loadFile").onchange=async e=>{
+    try{
+        const file=e.target.files[0];if(!file)return;
+        const loaded=JSON.parse(await file.text());
+        if(!Array.isArray(loaded.categories)||!loaded.days)throw Error();
+        data=loaded;
+        save();render();
+        alert("Calendar loaded successfully.");
+    }catch{alert("Invalid calendar backup file.");}
+    e.target.value="";
+};
+
+// downloads a file to the computer
+function download(blob,name) {
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download=name;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+// opens print and export popup window for options
+$("printButton").onclick = () => {
+    $("printModal").classList.remove("hidden");
+};
+
+// close print options
+$("closePrint").onclick = () => {
+    $("printModal").classList.add("hidden");
+};
+
+// opens browser's print window or save as PDF
+$("pdfButton").onclick = () => {
+    $("printModal").classList.add("hidden");
+    window.print();
+};
+
+// exports calendar as an image (jpeg or png)
+async function exportImage(type) {
+    $("printModal").classList.add("hidden");
+
+    if (!window.html2canvas) {
+        alert("Export library failed to load.");
+        return;
     }
 
-    const assignedIds = state.assignments[dateKey] || [];
-    const assignedStaff = assignedIds.map((id) => state.staff.find((staff) => staff.id === id)).filter(Boolean);
+    try {
+        const canvas = await html2canvas($("calendarGrid"), {
+            scale: 3,
+            backgroundColor: "#ffffff"
+        });
 
-    const layout = document.createElement("div");
-    layout.className = "day-layout";
-    const doctors = createScheduleArea("Doctors", "doctor", assignedStaff, dateKey, "schedule-column");
-    const right = document.createElement("div");
-    right.className = "schedule-right";
-    right.append(
-      createScheduleArea("Front desk", "front-desk", assignedStaff, dateKey),
-      createScheduleArea("Assistants", "assistant", assignedStaff, dateKey)
-    );
-    layout.append(doctors, right);
-    cell.append(layout);
+        const link = document.createElement("a");
+        link.download = "TeamCalendar." + type;
+        link.href = canvas.toDataURL(
+            type === "jpeg" ? "image/jpeg" : "image/png",
+            0.95
+        );
+        link.click();
 
-    cell.addEventListener("dragover", (event) => {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-      cell.classList.add("drop-target");
-    });
-    cell.addEventListener("dragleave", () => cell.classList.remove("drop-target"));
-    cell.addEventListener("drop", (event) => {
-      event.preventDefault();
-      cell.classList.remove("drop-target");
-      const staffId = event.dataTransfer.getData("text/plain");
-      if (!state.staff.some((staff) => staff.id === staffId)) return;
-      const current = state.assignments[dateKey] || [];
-      if (!current.includes(staffId)) state.assignments[dateKey] = [...current, staffId];
-      saveState();
-      renderCalendar();
-    });
-    cell.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      openNoteModal(dateKey, date);
-    });
-
-    elements.calendarGrid.append(cell);
-  });
-}
-
-// ----- staff and note popup windows -----
-
-function openStaffModal(staff = null) {
-  elements.staffForm.reset();
-  if (staff) {
-    elements.staffModalTitle.textContent = "Edit staff member";
-    elements.staffId.value = staff.id;
-    elements.staffName.value = staff.name;
-    document.querySelector(`input[name="staff-role"][value="${staff.role}"]`).checked = true;
-    elements.deleteStaffButton.classList.remove("hidden");
-  } else {
-    elements.staffModalTitle.textContent = "Add staff member";
-    elements.staffId.value = "";
-    document.querySelector('input[name="staff-role"][value="doctor"]').checked = true;
-    elements.deleteStaffButton.classList.add("hidden");
-  }
-  elements.staffModal.classList.remove("hidden");
-  requestAnimationFrame(() => elements.staffName.focus());
-}
-
-function closeStaffModal() {
-  elements.staffModal.classList.add("hidden");
-}
-
-function openNoteModal(dateKey, date) {
-  elements.noteDateKey.value = dateKey;
-  elements.noteDateLabel.textContent = date.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-  elements.noteText.value = state.notes[dateKey] || "";
-  elements.noteModal.classList.remove("hidden");
-  requestAnimationFrame(() => elements.noteText.focus());
-}
-
-function closeNoteModal() {
-  elements.noteModal.classList.add("hidden");
-}
-
-// ----- month navigation and event listeners -----
-
-function changeMonth(amount) {
-  const next = new Date(selectedYear, selectedMonth + amount, 1);
-  selectedYear = next.getFullYear();
-  selectedMonth = next.getMonth();
-
-  if (![...elements.yearSelect.options].some((option) => Number(option.value) === selectedYear)) {
-    const option = document.createElement("option");
-    option.value = String(selectedYear);
-    option.textContent = String(selectedYear);
-    elements.yearSelect.append(option);
-  }
-  renderCalendar();
-}
-
-document.querySelector("#add-staff-button").addEventListener("click", () => openStaffModal());
-document.querySelector("#close-staff-modal").addEventListener("click", closeStaffModal);
-document.querySelector("#cancel-staff-button").addEventListener("click", closeStaffModal);
-document.querySelector("#close-note-modal").addEventListener("click", closeNoteModal);
-document.querySelector("#cancel-note-button").addEventListener("click", closeNoteModal);
-document.querySelector("#print-button").addEventListener("click", () => window.print());
-document.querySelector("#previous-month").addEventListener("click", () => changeMonth(-1));
-document.querySelector("#next-month").addEventListener("click", () => changeMonth(1));
-document.querySelector("#today-button").addEventListener("click", () => {
-  selectedYear = now.getFullYear();
-  selectedMonth = now.getMonth();
-  renderCalendar();
-});
-
-elements.monthSelect.addEventListener("change", () => {
-  selectedMonth = Number(elements.monthSelect.value);
-  renderCalendar();
-});
-elements.yearSelect.addEventListener("change", () => {
-  selectedYear = Number(elements.yearSelect.value);
-  renderCalendar();
-});
-elements.staffSearch.addEventListener("input", renderStaff);
-
-// ----- add, edit, and delete staff -----
-
-elements.staffForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const id = elements.staffId.value;
-  const name = elements.staffName.value.trim();
-  const role = document.querySelector('input[name="staff-role"]:checked').value;
-  if (!name) return;
-
-  if (id) {
-    const staff = state.staff.find((item) => item.id === id);
-    if (staff) {
-      staff.name = name;
-      staff.role = role;
+    } catch (error) {
+        console.error(error);
+        alert("Export failed.");
     }
-  } else {
-    state.staff.push({ id: crypto.randomUUID(), name, role });
-  }
-  saveState();
-  closeStaffModal();
-  renderStaff();
-  renderCalendar();
-});
+}
 
-elements.deleteStaffButton.addEventListener("click", () => {
-  const id = elements.staffId.value;
-  if (!id) return;
-  state.staff = state.staff.filter((staff) => staff.id !== id);
-  Object.keys(state.assignments).forEach((dateKey) => {
-    state.assignments[dateKey] = state.assignments[dateKey].filter((staffId) => staffId !== id);
-    if (!state.assignments[dateKey].length) delete state.assignments[dateKey];
-  });
-  saveState();
-  closeStaffModal();
-  renderStaff();
-  renderCalendar();
-});
+// connects image export buttons
+$("jpegButton").onclick = () => exportImage("jpeg");
+$("pngButton").onclick = () => exportImage("png");
 
-// ----- save and delete notes -----
+// START
 
-document.querySelector("#note-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const dateKey = elements.noteDateKey.value;
-  const note = elements.noteText.value.trim();
-  if (note) state.notes[dateKey] = note;
-  else delete state.notes[dateKey];
-  saveState();
-  closeNoteModal();
-  renderCalendar();
-});
-
-document.querySelector("#delete-note-button").addEventListener("click", () => {
-  delete state.notes[elements.noteDateKey.value];
-  saveState();
-  closeNoteModal();
-  renderCalendar();
-});
-
-// ----- reset function -----
-
-document.querySelector("#clear-month-button").addEventListener("click", () => {
-  const monthPrefix = `${selectedYear}-${String(selectedMonth + 1).padStart(2, "0")}-`;
-  const hasData = Object.keys(state.assignments).some((key) => key.startsWith(monthPrefix)) || Object.keys(state.notes).some((key) => key.startsWith(monthPrefix));
-  if (!hasData) return;
-  if (!confirm(`Clear all assignments and notes for ${MONTHS[selectedMonth]} ${selectedYear}?`)) return;
-  Object.keys(state.assignments).filter((key) => key.startsWith(monthPrefix)).forEach((key) => delete state.assignments[key]);
-  Object.keys(state.notes).filter((key) => key.startsWith(monthPrefix)).forEach((key) => delete state.notes[key]);
-  saveState();
-  renderCalendar();
-});
-
-// ----- closing popups by clicking outside or pressing escape -----
-
-[elements.staffModal, elements.noteModal].forEach((modal) => {
-  modal.addEventListener("mousedown", (event) => {
-    if (event.target === modal) modal.classList.add("hidden");
-  });
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    closeStaffModal();
-    closeNoteModal();
-  }
-});
-
-// ----- app startup -----
-
-initializeSelectors();
-renderStaff();
-renderCalendar();
+// draws calendar when page first opens/launches
+render();
